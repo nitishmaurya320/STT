@@ -3,6 +3,7 @@ from tkinter import ttk, messagebox
 from threading import Thread
 from pathlib import Path
 import time
+import asyncio
 
 import cv2
 import mediapipe as mp
@@ -399,7 +400,7 @@ class SignToTextApp:
 
     # ---------------- HINDI TRANSLATION ----------------
     
-    def translation_worker(self, text, version):
+    # def translation_worker(self, text, version):
         try:
             translator = Translator()
 
@@ -434,6 +435,40 @@ class SignToTextApp:
             except tk.TclError:
                 pass
 
+    def translation_worker(self, text, version):
+        try:
+            async def translate():
+                async with Translator() as translator:
+                    result = await translator.translate(
+                        text,
+                        src="auto",
+                        dest="hi"
+                    )
+                    return result.text
+
+            translated = asyncio.run(translate())
+
+            if not translated:
+                raise ValueError("Translation returned empty text.")
+
+            self.root.after(
+                0,
+                lambda: self.show_translation(
+                    translated, text, version
+                )
+            )
+
+        except Exception as error:
+            error_message = str(error)
+
+            print("Hindi translation error:", repr(error))
+
+            self.root.after(
+                0,
+                lambda: self.translation_failed(
+                    error_message, text, version
+                )
+        )
     def start_auto_translation(self, text, version=None):
         self.translation_job = None
 
