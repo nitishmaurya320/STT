@@ -3,14 +3,14 @@ import numpy as np
 import joblib
 from sklearn.ensemble import RandomForestClassifier
 
-labels = ["A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q","R","S","T","U","V","SPACE","DELETE","W","X","Y","Z"]
-
+#labels = ["A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q","R","S","T","U","V","SPACE","DELETE","W","X","Y","Z"]/*
+labels = ["HELLO"]
 X = []
 y = []
 
 for label in labels:
 
-    folder = f"dataset/{label}"
+    folder = f"word_dataset/{label}"
 
     for file in os.listdir(folder):
 
@@ -35,7 +35,7 @@ model = RandomForestClassifier(
 
 model.fit(X, y)
 
-joblib.dump(model, "model.pkl")
-joblib.dump(labels, "labels.pkl")
+joblib.dump(model, "word_model.pkl")
+joblib.dump(labels, "word_labels.pkl")
 
 print("Training Complete!")

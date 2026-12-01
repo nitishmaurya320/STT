@@ -4,13 +4,13 @@ import numpy as np
 import os
 import time
 
-LETTER = "F"
+LETTER = "THANK YOU"
 SAMPLES = 1800
 
 START_DELAY = 15      # wait 15 seconds
 CAPTURE_TIME = 60     # collect all samples in 60 sec
 
-save_path = f"dataset/{LETTER}"
+save_path = f"word_dataset/{LETTER}"
 os.makedirs(save_path, exist_ok=True)
 
 mpHands = mp.solutions.hands

@@ -1,5 +1,5 @@
 dataset/
-node_modules/
+word_dataset/
 venv/
 __pycache__/
 *.pyc

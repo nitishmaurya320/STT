@@ -24,6 +24,14 @@ speech_lock = threading.Lock()
 
 
 # ---------------- CONFIGURATION ----------------
+WORD_LABELS = {
+    "HELLO",
+    "THANK_YOU",
+    "YES",
+    "NO",
+    "VERY GOOD",
+    "BAD"
+}
 
 BASE_DIR = Path(__file__).resolve().parent
 CAMERA_INDEX = 0      # Change to 2 if your DroidCam uses camera index 2
@@ -36,11 +44,13 @@ MODEL_PATH = BASE_DIR / "model.pkl"
 LABELS_PATH = BASE_DIR / "labels.pkl"
 
 
+WORD_CONFIDENCE_THRESHOLD = 0.85
 # ---------------- LOAD MODEL ----------------
 
 try:
     model = joblib.load(MODEL_PATH)
     labels = joblib.load(LABELS_PATH)
+   
 except Exception as exc:
     raise RuntimeError(
         "Could not load model.pkl or labels.pkl. Keep both files in the "
@@ -118,6 +128,12 @@ class SignToTextApp:
         self.current_stable = None
         self.stable_start = 0.0
         self.last_appended = None
+
+        self.current_stable_word = None
+        self.word_stable_start = 0.0
+        self.last_word_appended = None
+
+        
 
         self.last_prediction = "No gesture"
         self.confidence = 0.0
@@ -275,69 +291,186 @@ class SignToTextApp:
         self.current_stable = None
         self.last_appended = None
 
+    
     def update_frame(self):
         if not self.running or self.cap is None:
             return
 
         success, frame = self.cap.read()
+
         if not success:
             self.status_label.config(text="Status: Failed to read camera")
             self.root.after(30, self.update_frame)
             return
 
-        # Mirror the camera preview, matching the existing app behavior.
+        # Mirror camera
         frame = cv2.flip(frame, 1)
+
+        # Convert frame for MediaPipe
         rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         results = self.hands.process(rgb)
 
-        if results.multi_hand_landmarks:
-            h, w, _ = frame.shape
+        overlay_text = None
+        overlay_position = (20, 40)
 
+        if results.multi_hand_landmarks:
+
+            # Draw hand landmarks
             for hand_landmarks in results.multi_hand_landmarks:
                 mp_draw.draw_landmarks(
-                    frame, hand_landmarks, mp_hands.HAND_CONNECTIONS
+                    frame,
+                    hand_landmarks,
+                    mp_hands.HAND_CONNECTIONS
                 )
 
-                # Visual cursor on the index fingertip (landmark 8).
-                fingertip = hand_landmarks.landmark[8]
-                cursor_x = max(0, min(w - 1, int(fingertip.x * w)))
-                cursor_y = max(0, min(h - 1, int(fingertip.y * h)))
-                cv2.circle(frame, (cursor_x, cursor_y), 12, (0, 255, 255), -1)
-                cv2.circle(frame, (cursor_x, cursor_y), 16, (255, 0, 0), 2)
-
+            # Extract features for both hands
             features = extract_features(results)
-            prediction = model.predict(features.reshape(1, -1))[0]
-            gesture = get_label(prediction)
+            input_features = features.reshape(1, -1)
 
+            # Predict using ONE model
+            prediction = model.predict(input_features)[0]
+            gesture = str(prediction)
+
+            # Get confidence
             if hasattr(model, "predict_proba"):
-                probabilities = model.predict_proba(features.reshape(1, -1))[0]
+                probabilities = model.predict_proba(input_features)[0]
                 self.confidence = float(np.max(probabilities))
             else:
                 self.confidence = 0.0
 
             self.last_prediction = gesture
-            self.process_stable_gesture(gesture)
+
+            # Find hand position for displaying word
+            all_x = []
+            all_y = []
+
+            for hand_landmarks in results.multi_hand_landmarks:
+                for landmark in hand_landmarks.landmark:
+                    h, w, _ = frame.shape
+                    all_x.append(int(landmark.x * w))
+                    all_y.append(int(landmark.y * h))
+
+            x_min = min(all_x)
+            y_min = min(all_y)
+
+            # WORD DETECTION
+            # WORD DETECTION
+            # WORD DETECTION
+            # WORD DETECTION
+            if gesture in WORD_LABELS:
+
+                overlay_text = gesture
+
+                overlay_position = (
+                    max(10, x_min),
+                    max(35, y_min - 20)
+                )
+
+                self.current_stable = None
+                self.last_appended = None
+
+                self.process_stable_word(gesture)
+
+            # ALPHABET DETECTION
+            else:
+
+                # Reset word stability
+                self.current_stable_word = None
+                self.last_word_appended = None
+
+                self.process_stable_gesture(gesture)
+
+            # Update prediction label
+            self.prediction_label.config(
+                text=f"Prediction: {gesture}"
+            )
+
+            self.confidence_label.config(
+                text=f"Confidence: {self.confidence * 100:.2f}%"
+            )
+
+            # Draw word on camera
+            if overlay_text:
+
+                font = cv2.FONT_HERSHEY_SIMPLEX
+                font_scale = 1
+                thickness = 2
+
+                text_size = cv2.getTextSize(
+                    overlay_text,
+                    font,
+                    font_scale,
+                    thickness
+                )[0]
+
+                text_x, text_y = overlay_position
+
+                # Background rectangle
+                cv2.rectangle(
+                    frame,
+                    (text_x - 5, text_y - text_size[1] - 10),
+                    (text_x + text_size[0] + 10, text_y + 10),
+                    (0, 0, 0),
+                    -1
+                )
+
+                # Green text
+                cv2.putText(
+                    frame,
+                    overlay_text,
+                    (text_x, text_y),
+                    font,
+                    font_scale,
+                    (0, 255, 0),
+                    thickness
+                )
+
         else:
-            self.last_prediction = "No gesture"
-            self.confidence = 0.0
+            # No hand detected
             self.current_stable = None
             self.last_appended = None
+            self.last_prediction = None
+            self.confidence = 0.0
 
-        self.prediction_label.config(text=f"Prediction: {self.last_prediction}")
-        self.confidence_label.config(text=f"Confidence: {self.confidence:.1%}")
+            self.prediction_label.config(
+                text="Prediction: None"
+            )
 
-        display_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-        image = Image.fromarray(display_frame)
+            self.confidence_label.config(
+                text="Confidence: 0%"
+            )
 
-        # Resize preview only; keep original frame for recognition
-        image.thumbnail((640, 480), Image.Resampling.LANCZOS)
+        # Convert frame for Tkinter
+        frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        img = Image.fromarray(frame_rgb)
 
-        self.photo = ImageTk.PhotoImage(image=image)
-        self.video_label.config(image=self.photo, text="")
+        imgtk = ImageTk.PhotoImage(image=img)
 
+        self.video_label.imgtk = imgtk
+        self.video_label.configure(image=imgtk)
+
+        # Continue camera loop
         self.root.after(15, self.update_frame)
 
     # ---------------- STABLE GESTURES ----------------
+    
+
+    def process_stable_word(self, word):
+        now = time.time()
+
+        if word != self.current_stable_word:
+            self.current_stable_word = word
+            self.word_stable_start = now
+            self.last_word_appended = None
+            return
+
+        if now - self.word_stable_start < STABLE_DURATION:
+            return
+
+        if self.last_word_appended == word:
+            return
+
+        self.last_word_appended = word
 
     def process_stable_gesture(self, gesture):
         now = time.time()
